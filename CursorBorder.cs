@@ -148,6 +148,11 @@ public static class App {
             launchTarget = target;
             launchArgs = args;
             settingsFile = settings;
+            // An error in a timer or click is logged and the app keeps running.
+            Dispatcher.CurrentDispatcher.UnhandledException += delegate(object o, DispatcherUnhandledExceptionEventArgs e) { Log(e.Exception); e.Handled = true; };
+            WF.Application.ThreadException += delegate(object o, ThreadExceptionEventArgs e) { Log(e.Exception); };
+            // Errors that can't be recovered from are still recorded.
+            AppDomain.CurrentDomain.UnhandledException += delegate(object o, UnhandledExceptionEventArgs e) { Log(e.ExceptionObject as Exception); };
             bool firstRun = !File.Exists(settings);
             Load();
 
@@ -390,17 +395,35 @@ public static class App {
                     case "color": if (TryColor(v, out c)) Color = c; break;
                 }
             }
-        } catch (IOException) { } // unreadable: keep the defaults
+        } catch (IOException) { } catch (UnauthorizedAccessException) { } // unreadable: keep the defaults
+    }
+
+    static string lastError;
+
+    // Appends to crash.log next to the settings. A repeating error is written once.
+    public static void Log(Exception ex) {
+        if (ex == null || settingsFile == null || ex.ToString() == lastError) return;
+        lastError = ex.ToString();
+        try {
+            string log = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(settingsFile), "crash.log");
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(log));
+            if (File.Exists(log) && new FileInfo(log).Length > 200000) File.Delete(log);
+            File.AppendAllText(log, DateTime.Now.ToString("s") + " " + lastError + Environment.NewLine + Environment.NewLine);
+        } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
     static void Save() {
         try {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(settingsFile));
-            File.WriteAllLines(settingsFile, new string[] {
+            // Written to a second file first, so a crash mid-save can't leave the settings empty.
+            string temp = settingsFile + ".tmp";
+            File.WriteAllLines(temp, new string[] {
                 "enabled=" + Enabled, "color=" + Hex, "opacity=" + Opacity,
                 "thickness=" + Thickness, "hidefullscreen=" + HideFullscreen,
                 "style=" + (TaskbarStyle ? "taskbar" : "border"), "sides=" + Sides,
                 "highlight=" + HaloOn, "highlightseconds=" + HaloSeconds, "highlightafter=" + HaloIdle, "highlightsize=" + HaloSize });
+            if (File.Exists(settingsFile)) File.Replace(temp, settingsFile, null);
+            else File.Move(temp, settingsFile);
         } catch (IOException) { } catch (UnauthorizedAccessException) { } // still works, just not remembered
     }
 }
@@ -738,6 +761,12 @@ public class Panel {
 
     public void Sync() {
         syncing = true;
+        try { Fill(); }
+        finally { syncing = false; } // or an error here would leave every control ignoring clicks
+        DrawMap();
+    }
+
+    void Fill() {
         Theme();
         enabled.IsChecked = App.Enabled;
         fullscreen.IsChecked = App.HideFullscreen;
@@ -772,8 +801,6 @@ public class Panel {
         if (!hex.IsKeyboardFocused) hex.Text = App.Hex;
         ((Border)svBox).Background = new SolidColorBrush(FromHsv(h, 1, 1));
         PlaceDot();
-        syncing = false;
-        DrawMap();
     }
 
     public void DrawMap() {

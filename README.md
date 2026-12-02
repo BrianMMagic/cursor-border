@@ -19,7 +19,7 @@ A small Windows tray app that shows which monitor your mouse cursor is on.
 The app is not code-signed, so Windows may warn you the first time you open it.
 
 Built for Windows with .NET Framework 4.8. Tested on one Windows 11 PC.
-Settings are saved in `%APPDATA%\Cursor Border`.
+Settings are saved in `%APPDATA%\Cursor Border`. Errors are recorded in `crash.log` in the same folder.
 
 ## Build it yourself
 

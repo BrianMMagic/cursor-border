@@ -21,6 +21,7 @@ static class Program {
             string data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Cursor Border");
             App.Run(xaml, me.Location, "", Path.Combine(data, "settings.txt"));
         } catch (Exception ex) {
+            App.Log(ex);
             System.Windows.Forms.MessageBox.Show("Cursor Border had a problem and needs to close:\n\n" + ex, "Cursor Border");
         }
     }
